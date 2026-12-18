@@ -1,0 +1,43 @@
+{
+  "name": "judger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sandboxed code judger powered by ioi/isolate (Linux amd64)",
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "bin",
+    "scripts",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "setup:isolate": "bash scripts/setup-isolate.sh",
+    "build:runners": "bash scripts/build-runners.sh"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsdown": "^0.23.10",
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.4"
+  }
+}

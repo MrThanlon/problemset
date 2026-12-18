@@ -1,0 +1,16 @@
+packages:
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true
+
+# 同时安装 Windows 与 Linux(amd64) 的平台可选依赖，便于在 WSL 中直接跑 vitest / 测试
+supportedArchitectures:
+  os:
+    - win32
+    - linux
+  cpu:
+    - x64
+
+# 允许在 WSL(Linux) 中直接执行 scripts，而不触发针对 Windows node_modules 的自动重装
+verifyDepsBeforeRun: false

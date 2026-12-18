@@ -1,0 +1,21 @@
+# 爬取下来的题目数据
+codeforces/
+leetcode/
+
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 运行时缓存与日志
+.cache/
+*.log
+
+# 工具工作数据
+.workbuddy-ai/
+
+# 系统 / 编辑器文件
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

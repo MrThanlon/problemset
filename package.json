@@ -1,0 +1,22 @@
+{
+  "name": "problemset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.7.0",
+  "description": "Codeforces & LeetCode problemset crawlers (TypeScript + tsx) and packages",
+  "scripts": {
+    "crawl": "tsx crawl-codeforces.ts",
+    "crawl:leetcode": "tsx crawl-leetcode.ts",
+    "typecheck": "tsc --noEmit",
+    "judger:setup": "pnpm --filter judger run setup:isolate && pnpm --filter judger run build:runners",
+    "judger:runners": "pnpm --filter judger run build:runners",
+    "judger:build": "pnpm --filter judger run build",
+    "judger:test": "pnpm --filter judger run test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
