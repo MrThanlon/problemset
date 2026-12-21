@@ -138,12 +138,13 @@ const addCases = {
   "2.json": JSON.stringify({ args: [100, -50], expected: 50 }),
 };
 
-// rust / python function-mode runners are TBD; function tests cover c/cpp/js/ts.
 const addSolutions = {
   c: `int solve(int a, int b) { return a + b; }`,
   cpp: `int solve(int a, int b) { return a + b; }`,
   js: `function solve(a, b) { return a + b; }`,
   ts: `function solve(a: number, b: number): number { return a + b; }`,
+  rust: `fn solve(a: i32, b: i32) -> i32 { a + b }`,
+  python: `def solve(a, b):\n    return a + b\n`,
 } as const;
 
 describe("function problem with fixed checker", () => {
@@ -158,6 +159,7 @@ describe("function problem with fixed checker", () => {
         timeLimit: 1,
         memoryLimit: 256,
         function: {
+          name: "solve",
           params: [{ type: "int" }, { type: "int" }],
           returnType: "int",
         },
@@ -201,6 +203,21 @@ describe("function problem with fixed checker", () => {
       if (nums[i] + nums[j] === target) return [i, j];
   return [];
 }`,
+      rust: `fn solve(nums: Vec<i32>, target: i32) -> Vec<i32> {
+  for i in 0..nums.len() {
+    for j in (i + 1)..nums.len() {
+      if nums[i] + nums[j] == target { return vec![i as i32, j as i32]; }
+    }
+  }
+  vec![]
+}`,
+      python: `def solve(nums, target):
+    for i in range(len(nums)):
+        for j in range(i + 1, len(nums)):
+            if nums[i] + nums[j] == target:
+                return [i, j]
+    return []
+`,
     };
 
     for (const [language, code] of Object.entries(pairSolutions)) {
@@ -214,8 +231,136 @@ describe("function problem with fixed checker", () => {
           timeLimit: 1,
           memoryLimit: 256,
           function: {
+            name: "solve",
             params: [{ type: arrayOf("int") }, { type: "int" }],
             returnType: arrayOf("int"),
+          },
+        },
+      });
+      expect(result.verdict, `${language}: ${result.message ?? ""}`).toBe("AC");
+    }
+  });
+
+  it("converts all scalar types in rust", async () => {
+    const testcaseDir = await writeCases("scalar-rust", {
+      "1.json": JSON.stringify({
+        args: ["hi", true, 1.5, 123456789],
+        expected: "hi|true|1.5|123456789",
+      }),
+    });
+    const result = await judge({
+      language: "rust",
+      code: `fn solve(s: String, b: bool, d: f64, l: i64) -> String {
+  format!("{}|{}|{}|{}", s, b, d, l)
+}`,
+      problem: {
+        kind: "function",
+        testcaseDir,
+        timeLimit: 1,
+        memoryLimit: 256,
+        function: {
+          name: "solve",
+          params: [
+            { type: "string" },
+            { type: "bool" },
+            { type: "double" },
+            { type: "long" },
+          ],
+          returnType: "string",
+        },
+      },
+    });
+    expect(result.verdict, result.message ?? "").toBe("AC");
+  });
+
+  it("converts all scalar types in cpp (native std::string via libffi)", async () => {
+    const testcaseDir = await writeCases("scalar-cpp", {
+      "1.json": JSON.stringify({
+        args: ["hi", true, 1.5, 123456789],
+        expected: "hi|true|1.500000|123456789",
+      }),
+    });
+    const result = await judge({
+      language: "cpp",
+      code: `string solve(string s, bool b, double d, long long l) {
+  return s + "|" + (b ? "true" : "false") + "|" + to_string(d) + "|" + to_string(l);
+}`,
+      problem: {
+        kind: "function",
+        testcaseDir,
+        timeLimit: 1,
+        memoryLimit: 256,
+        function: {
+          name: "solve",
+          params: [
+            { type: "string" },
+            { type: "bool" },
+            { type: "double" },
+            { type: "long" },
+          ],
+          returnType: "string",
+        },
+      },
+    });
+    expect(result.verdict, result.message ?? "").toBe("AC");
+  });
+
+  it("resolves overloaded C++ functions by demangled parameter types", async () => {
+    const testcaseDir = await writeCases("overload-cpp", {
+      "1.json": JSON.stringify({ args: [3, 4], expected: 7 }),
+    });
+    const result = await judge({
+      language: "cpp",
+      code: `int solve(int a, int b) { return a + b; }
+double solve(double a, double b) { return a * b; }`,
+      problem: {
+        kind: "function",
+        testcaseDir,
+        timeLimit: 1,
+        memoryLimit: 256,
+        function: {
+          name: "solve",
+          params: [{ type: "int" }, { type: "int" }],
+          returnType: "int",
+        },
+      },
+    });
+    // The signature fixes the parameter types, so solve(int,int) (sum) must
+    // be selected rather than solve(double,double) (product).
+    expect(result.verdict, result.message ?? "").toBe("AC");
+  });
+
+  it("converts nested array arguments and return values", async () => {
+    const cases = {
+      "1.json": JSON.stringify({ args: [[[1, 2], [3, 4]]], expected: [[2, 1], [4, 3]] }),
+    };
+    const solutions: Record<string, string> = {
+      cpp: `#include <algorithm>
+vector<vector<int>> solve(vector<vector<int>> m) {
+  for (auto &row : m) reverse(row.begin(), row.end());
+  return m;
+}`,
+      rust: `fn solve(m: Vec<Vec<i32>>) -> Vec<Vec<i32>> {
+  m.iter().map(|row| row.iter().rev().cloned().collect()).collect()
+}`,
+      python: `def solve(m):
+    return [list(reversed(row)) for row in m]
+`,
+    };
+    for (const [language, code] of Object.entries(solutions)) {
+      const testcaseDir = await writeCases(`nested-${language}`, cases);
+      const result = await judge({
+        language: language as LanguageId,
+        code,
+        problem: {
+          kind: "function",
+          testcaseDir,
+          timeLimit: 1,
+          memoryLimit: 256,
+          function: {
+            name: "solve",
+            params: [{ type: arrayOf(arrayOf("int")) }],
+            returnType: arrayOf(arrayOf("int")),
           },
         },
       });
@@ -234,6 +379,7 @@ describe("function problem with fixed checker", () => {
         timeLimit: 0.5,
         memoryLimit: 128,
         function: {
+          name: "solve",
           params: [{ type: "int" }, { type: "int" }],
           returnType: "int",
         },
@@ -243,25 +389,30 @@ describe("function problem with fixed checker", () => {
   });
 
   it.each(["rust", "python"] as const)(
-    "reports IE for %s (runner TBD)",
+    "reports CE for a syntax error in %s",
     async (language) => {
-      const testcaseDir = await writeCases(`tbd-${language}`, addCases);
+      const testcaseDir = await writeCases(`func-ce-${language}`, addCases);
+      const bad =
+        language === "rust"
+          ? "fn solve(a: i32, b: i32) -> i32 { a + nope }"
+          : "def solve(a, b):\n    return (a + b\n";
       const result = await judge({
         language,
-        code: "// not implemented",
+        code: bad,
         problem: {
           kind: "function",
           testcaseDir,
           timeLimit: 1,
           memoryLimit: 256,
           function: {
+            name: "solve",
             params: [{ type: "int" }, { type: "int" }],
             returnType: "int",
           },
         },
       });
-      expect(result.verdict).toBe("IE");
-      expect(result.message).toContain("not implemented");
+      expect(result.verdict).toBe("CE");
+      expect(result.message).toBeTruthy();
     },
   );
 });
@@ -318,6 +469,7 @@ int main() { int a, b; cin >> a >> b; cout << "  " << a + b << "  \\n"; }`,
         timeLimit: 1,
         memoryLimit: 256,
         function: {
+          name: "solve",
           params: [{ type: "int" }, { type: "int" }],
           returnType: "int",
         },
@@ -332,4 +484,91 @@ int main() { int a, b; cin >> a >> b; cout << "  " << a + b << "  \\n"; }`,
     });
     expect(result.verdict).toBe("AC");
   });
+});
+
+describe("custom function name from signature", () => {
+  const addCustomNameSolutions = {
+    c: `int addNumbers(int a, int b) { return a + b; }`,
+    cpp: `int addNumbers(int a, int b) { return a + b; }`,
+    js: `function addNumbers(a, b) { return a + b; }`,
+    ts: `function addNumbers(a: number, b: number): number { return a + b; }`,
+    rust: `fn addNumbers(a: i32, b: i32) -> i32 { a + b }`,
+    python: `def addNumbers(a, b):\n    return a + b\n`,
+  } as const;
+
+  it.each(Object.entries(addCustomNameSolutions))("AC in %s", async (language, code) => {
+    const testcaseDir = await writeCases(`custom-name-${language}`, addCases);
+    const task: Task = {
+      language: language as LanguageId,
+      code,
+      problem: {
+        kind: "function",
+        testcaseDir,
+        timeLimit: 1,
+        memoryLimit: 256,
+        function: {
+          name: "addNumbers",
+          params: [{ type: "int" }, { type: "int" }],
+          returnType: "int",
+        },
+      },
+    };
+    const result = await judge(task);
+    expect(result.verdict, `${language}: ${result.message ?? ""}`).toBe("AC");
+  });
+});
+
+describe("function time measurement", () => {
+  it("reports TLE from measured function time when the function finishes after the limit", async () => {
+    const testcaseDir = await writeCases("func-tle-measured", addCases);
+    const result = await judge({
+      language: "js",
+      code: `function solve(a, b) { const t = Date.now(); while (Date.now() - t < 250) {} return a + b; }`,
+      problem: {
+        kind: "function",
+        testcaseDir,
+        timeLimit: 0.2,
+        memoryLimit: 128,
+        function: {
+          name: "solve",
+          params: [{ type: "int" }, { type: "int" }],
+          returnType: "int",
+        },
+      },
+    });
+    expect(result.verdict).toBe("TLE");
+    expect(result.testcases[0]!.time).toBeGreaterThan(0.2);
+  });
+
+  const stdoutSolutions: Record<string, string> = {
+    js: `function solve(a, b) { console.log("debug-line"); return a + b; }`,
+    rust: `fn solve(a: i32, b: i32) -> i32 { println!("debug-line"); a + b }`,
+    python: `def solve(a, b):\n    print("debug-line")\n    return a + b\n`,
+  };
+  it.each(Object.entries(stdoutSolutions))(
+    "includes only the user's stdout in %s",
+    async (language, code) => {
+      const testcaseDir = await writeCases(`func-stdout-${language}`, addCases);
+      const result = await judge({
+        language: language as LanguageId,
+        code,
+        problem: {
+          kind: "function",
+          testcaseDir,
+          timeLimit: 1,
+          memoryLimit: 256,
+          function: {
+            name: "solve",
+            params: [{ type: "int" }, { type: "int" }],
+            returnType: "int",
+          },
+        },
+      });
+      expect(result.verdict).toBe("AC");
+      const tc = result.testcases[0]!;
+      expect(tc.output).toBe("3");
+      expect(tc.stdout).toBe("debug-line\n");
+      expect(tc.stdout).not.toContain("START");
+    },
+  );
 });

@@ -35,12 +35,12 @@ export function runnerVendorDir(): string {
   return join(runnerRoot(), "vendor");
 }
 
-/** Script entry of a js/ts runner. */
-export function runnerScript(language: "js" | "ts"): string {
-  return join(runnerDir(language), "runner.js");
+/** Script entry of a js/ts/python runner. */
+export function runnerScript(language: "js" | "ts" | "python"): string {
+  return join(runnerDir(language), language === "python" ? "runner.py" : "runner.js");
 }
 
-/** Compiled binary of a c/cpp runner. */
-export function runnerBinary(language: "c" | "cpp"): string {
+/** Compiled binary of a c/cpp/rust runner. */
+export function runnerBinary(language: "c" | "cpp" | "rust"): string {
   return join(runnerDir(language), "runner");
 }

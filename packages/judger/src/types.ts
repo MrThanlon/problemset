@@ -42,7 +42,7 @@ export type Problem = StdioProblem | FunctionProblem;
 interface BaseProblem {
   /** Directory containing testcase files (absolute, or relative to `baseDir`). */
   testcaseDir: string;
-  /** CPU time limit in seconds (whole program for stdio; function call for function). */
+  /** Time limit in seconds: whole-process CPU time for stdio; function call time for function. */
   timeLimit: number;
   /** Memory limit in MB, enforced for the whole process. */
   memoryLimit: number;
@@ -60,20 +60,19 @@ export interface StdioProblem extends BaseProblem {
 
 /**
  * Function-implementation problem: the submitted code contains only the
- * function implementation named `FUNCTION_ENTRY_NAME` (`solve`); the judger
- * loads it with a per-language runner that converts JSON input into native
- * values, calls the function, measures the function call time, and prints the
- * JSON result.
+ * function implementation named by `function.name`; the judger loads it with
+ * a per-language runner that converts JSON input into native values, calls the
+ * function, and prints the JSON result.
  */
 export interface FunctionProblem extends BaseProblem {
   kind: "function";
-  /** Signature of `solve(...)`: positional parameters and return type. */
+  /** Signature of the function to implement: name, positional parameters and return type. */
   function: FunctionSignature;
 }
 
 /**
- * Custom checker: a function written in a supported language, named
- * `CHECKER_ENTRY_NAME` (`check`), with the fixed signature
+ * Custom checker: a function written in a supported language, whose name is
+ * given by `CHECKER_SIGNATURE.name` (`check`), with the fixed signature
  * `(input: string, output: string) -> bool`.
  *
  * - `true` means accepted (AC), `false` means wrong answer (WA).
@@ -87,7 +86,7 @@ export interface Checker {
   code: string;
 }
 
-/** Entry point name of the user function in function mode (same in all languages). */
+/** Default entry point name of a user function (used by sample code / docs). */
 export const FUNCTION_ENTRY_NAME = "solve";
 
 /** Entry point name of a custom checker function (same in all languages). */
@@ -95,6 +94,8 @@ export const CHECKER_ENTRY_NAME = "check";
 
 /** Signature of the function the user has to implement in function mode. */
 export interface FunctionSignature {
+  /** Name of the function the submission must implement (e.g. `solve`). */
+  name: string;
   /** Positional parameters, in call order. */
   params: FunctionParam[];
   returnType: ValueType;

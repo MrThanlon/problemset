@@ -25,7 +25,17 @@ export class TsExecutor extends BaseExecutor {
     if (!res.ok) return res;
 
     if (!ctx.wrap) {
-      return { ok: true, program: { argv: [bin, "main.ts"], dirs: [dir], env: [] } };
+      // Node 22 only enables TypeScript type stripping behind this flag;
+      // running a `.ts` entry directly otherwise fails with an unknown
+      // extension. The flag is a no-op on Node 23.6+ where it is the default.
+      return {
+        ok: true,
+        program: {
+          argv: [bin, "--no-warnings", "--experimental-strip-types", "main.ts"],
+          dirs: [dir],
+          env: [],
+        },
+      };
     }
 
     const script = runnerScript("ts");
@@ -36,7 +46,7 @@ export class TsExecutor extends BaseExecutor {
     return {
       ok: true,
       program: {
-        argv: [bin, "--no-warnings", script, "main.ts", ctx.wrap.entry],
+        argv: [bin, "--no-warnings", script, "main.ts", ctx.wrap.signature.name],
         dirs: [dir, root],
         env: [],
       },

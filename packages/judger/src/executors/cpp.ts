@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { runnerBinary, runnerDir, runnerRoot, runnerVendorDir } from "../runner";
+import { runnerBinary, runnerDir, runnerRoot } from "../runner";
 import { BaseExecutor, type PreprocessContext, type PreprocessResult } from "./base";
-import { buildCppEntry } from "./glue";
 import { TOOLCHAIN_PATH } from "./runtime";
 
 export class CppExecutor extends BaseExecutor {
@@ -31,13 +30,11 @@ export class CppExecutor extends BaseExecutor {
       };
     }
 
+    // User source is compiled as a single translation unit into a shared
+    // library. The runner discovers the function symbol from the ELF table
+    // and calls it via libffi; no generated entry or JSON glue is compiled
+    // into the user library.
     const root = runnerRoot();
-    const dir = runnerDir("cpp");
-    const vendor = runnerVendorDir();
-    const entrySource = buildCppEntry(ctx.wrap.signature, ctx.wrap.entry);
-
-    // Entry + user code are compiled as one translation unit piped to g++ via stdin.
-    const source = `${entrySource}\n${ctx.source}\n`;
     const res = await this.runCommand(
       ctx,
       [
@@ -46,27 +43,28 @@ export class CppExecutor extends BaseExecutor {
         "c++",
         "-O2",
         "-std=c++17",
+        "-pipe",
         "-shared",
         "-fPIC",
         "-include",
-        join(dir, "user_prelude.h"),
-        "-I",
-        dir,
-        "-I",
-        join(vendor, "cJSON"),
+        join(runnerDir("cpp"), "user_prelude.h"),
         "-o",
         "libuser.so",
         "-",
-        "-x",
-        "none",
-        join(vendor, "cJSON", "libcJSON.a"),
       ],
       ["/usr", root],
       [TOOLCHAIN_PATH],
-      source,
+      ctx.source,
     );
     if (!res.ok) return res;
 
-    return { ok: true, program: { argv: [binary, "/box/libuser.so"], dirs: [root], env: [] } };
+    return {
+      ok: true,
+      program: {
+        argv: [binary, "/box/libuser.so", JSON.stringify(ctx.wrap.signature)],
+        dirs: [root],
+        env: [],
+      },
+    };
   }
 }

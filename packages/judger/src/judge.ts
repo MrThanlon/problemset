@@ -1,3 +1,5 @@
+import { readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { compareJson, compareTokens } from "./checker";
 import {
   getExecutor,
@@ -12,7 +14,6 @@ import { IsolateSandbox } from "./isolate";
 import { loadTestcases, type Testcase } from "./testcases";
 import {
   CHECKER_ENTRY_NAME,
-  FUNCTION_ENTRY_NAME,
   type FunctionSignature,
   type Problem,
   type Task,
@@ -23,12 +24,14 @@ export type Verdict = "AC" | "WA" | "TLE" | "MLE" | "RE" | "CE" | "IE";
 export interface TestcaseResult {
   index: number;
   verdict: Verdict;
-  /** Seconds: whole-program CPU time (stdio) or function call time (function). */
+  /** Seconds: whole-process CPU time (stdio) or function call time (function). */
   time: number;
   /** MB: peak memory of the whole process. */
   memory: number;
   /** Program output (stdio: stdout; function: JSON string of the return value). */
   output: string;
+  /** Raw stdout of the sandboxed run (function problems only). */
+  stdout?: string;
   stderr?: string;
   message?: string;
 }
@@ -68,9 +71,10 @@ const CHECKER_LIMITS: ExecuteLimits = {
   processes: 64,
 };
 const EXECUTE_PROCESSES = 64;
-/** Extra CPU seconds granted to isolate in function mode for JSON/runner overhead. */
-const FUNCTION_TIME_GRACE = 1;
+/** Sandbox time multiplier for function mode (isolate is given 2x the limit). */
+const FUNCTION_TIME_FACTOR = 2;
 const CHECKER_SIGNATURE: FunctionSignature = {
+  name: CHECKER_ENTRY_NAME,
   params: [{ type: "string" }, { type: "string" }],
   returnType: "bool",
 };
@@ -81,16 +85,20 @@ interface RunOutcome {
   time: number;
   memory: number;
   output: string;
+  stdout?: string;
   stderr?: string;
   message?: string;
 }
 
 function computeRunLimits(problem: Problem): ExecuteLimits {
   if (problem.kind === "function") {
-    const time = problem.timeLimit + FUNCTION_TIME_GRACE;
+    // Give the sandbox 2x the time limit: the runner's prelude (serialization /
+    // startup) is subtracted from the elapsed time, and if the remaining
+    // function time still exceeds timeLimit, judge returns TLE.
+    const time = problem.timeLimit * FUNCTION_TIME_FACTOR;
     return {
       time,
-      wallTime: time * 2 + 1,
+      wallTime: time,
       memory: problem.memoryLimit,
       processes: EXECUTE_PROCESSES,
     };
@@ -109,28 +117,62 @@ function memoryMB(meta: Record<string, string>): number {
   return Math.round((kb / 1024) * 1000) / 1000;
 }
 
-function parseEnvelope(
-  stdout: string,
-): { result: unknown; time: number } | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return null;
+/** File inside the sandbox box where the runner writes the raw JSON result. */
+const RESULT_FILE = "__judger_result__";
+
+/**
+ * Split runner stdout into the `START <microseconds>` prelude marker and the
+ * remaining user stdout. The runner prints `START` before user code runs;
+ * everything else on stdout belongs to user code.
+ */
+function splitStartLine(stdout: string): {
+  preludeUs: number | null;
+  userStdout: string;
+} {
+  const lines = stdout.split("\n");
+  let preludeUs: number | null = null;
+  const rest: string[] = [];
+  for (const line of lines) {
+    if (preludeUs === null) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("START ")) {
+        const value = Number(trimmed.slice("START ".length).trim());
+        if (Number.isFinite(value) && value >= 0) {
+          preludeUs = value;
+          continue;
+        }
+      }
+    }
+    rest.push(line);
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-    return null;
-  const obj = parsed as Record<string, unknown>;
-  if (typeof obj.time !== "number" || !Number.isFinite(obj.time)) return null;
-  if (!("result" in obj)) return null;
-  return { result: obj.result, time: obj.time };
+  return { preludeUs, userStdout: rest.join("\n") };
 }
 
-function analyzeRun(problem: Problem, exec: ExecuteResult): RunOutcome {
+async function readResultFile(
+  boxDir: string,
+): Promise<{ ok: true; value: unknown } | { ok: false }> {
+  try {
+    const raw = await readFile(join(boxDir, RESULT_FILE), "utf8");
+    return { ok: true, value: JSON.parse(raw) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function analyzeRun(
+  problem: Problem,
+  exec: ExecuteResult,
+  resultFile: { ok: true; value: unknown } | { ok: false },
+): RunOutcome {
   const meta = exec.meta;
   const memory = memoryMB(meta);
   const rawTime = Number(meta.time ?? meta["time-wall"] ?? "0");
   const time = Number.isFinite(rawTime) ? rawTime : 0;
+  const { preludeUs, userStdout } = splitStartLine(exec.stdout);
+  // Function problems report only the user's own stdout (the runner's START
+  // line is stripped); stdio problems already expose stdout as `output`.
+  const stdoutField =
+    problem.kind === "function" ? { stdout: userStdout } : {};
 
   if (meta["cg-oom-killed"] === "1") {
     return {
@@ -138,6 +180,7 @@ function analyzeRun(problem: Problem, exec: ExecuteResult): RunOutcome {
       time,
       memory,
       output: exec.stdout,
+      ...stdoutField,
       stderr: exec.stderr,
       message: "memory limit exceeded",
     };
@@ -148,6 +191,7 @@ function analyzeRun(problem: Problem, exec: ExecuteResult): RunOutcome {
       time,
       memory,
       output: exec.stdout,
+      ...stdoutField,
       stderr: exec.stderr,
       message: meta.message ?? "time limit exceeded",
     };
@@ -158,6 +202,7 @@ function analyzeRun(problem: Problem, exec: ExecuteResult): RunOutcome {
       time,
       memory,
       output: exec.stdout,
+      ...stdoutField,
       stderr: exec.stderr,
       message: meta.message ?? "killed by signal",
     };
@@ -168,6 +213,7 @@ function analyzeRun(problem: Problem, exec: ExecuteResult): RunOutcome {
       time,
       memory,
       output: exec.stdout,
+      ...stdoutField,
       stderr: exec.stderr,
       message: meta.message ?? `exit code ${exec.exitCode}`,
     };
@@ -177,30 +223,34 @@ function analyzeRun(problem: Problem, exec: ExecuteResult): RunOutcome {
     return { time, memory, output: exec.stdout, stderr: exec.stderr };
   }
 
-  // Function mode: runner prints {"result": ..., "time": seconds}.
-  const envelope = parseEnvelope(exec.stdout);
-  if (!envelope) {
+  // Function mode: runner prints only `START <microseconds>` on stdout and
+  // writes the raw result JSON to RESULT_FILE. Function time = sandbox elapsed
+  // - prelude (runner startup -> just before the user function runs).
+  if (preludeUs === null || !resultFile.ok) {
     return {
       verdict: "RE",
       time,
       memory,
       output: exec.stdout,
+      ...stdoutField,
       stderr: exec.stderr,
       message: "invalid runner output",
     };
   }
-  const output = JSON.stringify(envelope.result);
-  if (envelope.time > problem.timeLimit) {
+  const output = JSON.stringify(resultFile.value);
+  const funcTime = Math.max(0, exec.elapsed - preludeUs / 1e6);
+  if (funcTime > problem.timeLimit) {
     return {
       verdict: "TLE",
-      time: envelope.time,
+      time: funcTime,
       memory,
       output,
+      ...stdoutField,
       stderr: exec.stderr,
-      message: `function time ${envelope.time.toFixed(3)}s exceeds limit ${problem.timeLimit}s`,
+      message: `function time ${funcTime.toFixed(3)}s exceeds limit ${problem.timeLimit}s`,
     };
   }
-  return { time: envelope.time, memory, output, stderr: exec.stderr };
+  return { time: funcTime, memory, output, ...stdoutField, stderr: exec.stderr };
 }
 
 interface CheckerRuntime {
@@ -230,6 +280,9 @@ async function evaluateChecker(
   }
 
   const stdin = JSON.stringify([testcase.input, output]);
+  await rm(join(runtime.sandbox.boxDir, RESULT_FILE), { force: true }).catch(
+    () => undefined,
+  );
   let res: ExecuteResult;
   try {
     res = await runtime.executor.execute(
@@ -260,11 +313,11 @@ async function evaluateChecker(
       message: `checker failed: ${res.stderr.trim() || res.meta.message || "runtime error"}`,
     };
   }
-  const envelope = parseEnvelope(res.stdout);
-  if (!envelope || typeof envelope.result !== "boolean") {
+  const resultFile = await readResultFile(runtime.sandbox.boxDir);
+  if (!resultFile.ok || typeof resultFile.value !== "boolean") {
     return { verdict: "IE", message: "checker did not return a boolean" };
   }
-  return { verdict: envelope.result ? "AC" : "WA" };
+  return { verdict: resultFile.value ? "AC" : "WA" };
 }
 
 /**
@@ -313,9 +366,7 @@ export async function judge(
 
     // Phase 1: preprocess the submission inside the sandbox.
     const wrap: WrapSpec | undefined =
-      problem.kind === "function"
-        ? { signature: problem.function, entry: FUNCTION_ENTRY_NAME }
-        : undefined;
+      problem.kind === "function" ? { signature: problem.function } : undefined;
     const prepared = await executor.preprocess({
       sandbox,
       boxDir: sandbox.boxDir,
@@ -346,7 +397,7 @@ export async function judge(
         sandbox: checkerSandbox,
         boxDir: checkerSandbox.boxDir,
         source: problem.checker.code,
-        wrap: { signature: CHECKER_SIGNATURE, entry: CHECKER_ENTRY_NAME },
+        wrap: { signature: CHECKER_SIGNATURE },
         limits: PREPROCESS_LIMITS,
       });
       if (!checkerPrepared.ok || !checkerPrepared.program) {
@@ -380,12 +431,21 @@ export async function judge(
       const testcase = testcases[i]!;
       let result: TestcaseResult;
       try {
+        if (problem.kind === "function") {
+          await rm(join(sandbox.boxDir, RESULT_FILE), { force: true }).catch(
+            () => undefined,
+          );
+        }
         const exec = await executor.execute(
           { sandbox, boxDir: sandbox.boxDir, program },
           testcase.input,
           limits,
         );
-        const outcome = analyzeRun(problem, exec);
+        const resultFile =
+          problem.kind === "function"
+            ? await readResultFile(sandbox.boxDir)
+            : ({ ok: false } as const);
+        const outcome = analyzeRun(problem, exec, resultFile);
         let verdict: Verdict = outcome.verdict ?? "AC";
         let message = outcome.message;
         if (!outcome.verdict) {
@@ -408,6 +468,7 @@ export async function judge(
           time: outcome.time,
           memory: outcome.memory,
           output: outcome.output,
+          ...(outcome.stdout !== undefined ? { stdout: outcome.stdout } : {}),
           ...(outcome.stderr ? { stderr: outcome.stderr } : {}),
           ...(message ? { message } : {}),
         };

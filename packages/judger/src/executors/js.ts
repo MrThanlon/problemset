@@ -27,7 +27,7 @@ export class JsExecutor extends BaseExecutor {
     return {
       ok: true,
       program: {
-        argv: [bin, script, "main.js", ctx.wrap.entry],
+        argv: [bin, script, "main.js", ctx.wrap.signature.name],
         dirs: [dir, root],
         env: [],
       },

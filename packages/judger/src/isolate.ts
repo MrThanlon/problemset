@@ -75,6 +75,12 @@ export interface RunResult {
   meta: Record<string, string>;
   /** Diagnostics emitted by isolate itself. */
   isolateStderr: string;
+  /**
+   * Wall-clock duration in seconds of the sandboxed run, measured on the host
+   * around the isolate child process (spawn -> close). Used with the runner's
+   * reported `START` prelude to compute function call time.
+   */
+  elapsed: number;
 }
 
 export class IsolateError extends Error {
@@ -92,6 +98,8 @@ interface ExecResult {
   code: number | null;
   stdout: string;
   stderr: string;
+  /** Wall-clock duration in seconds of the child process (spawn -> close). */
+  elapsed: number;
 }
 
 const STDOUT_FILE = "__judger_stdout__";
@@ -213,6 +221,7 @@ export class IsolateSandbox {
         stderr,
         meta,
         isolateStderr: res.stderr,
+        elapsed: res.elapsed,
       };
     } finally {
       await rm(tmp, { recursive: true, force: true }).catch(() => undefined);
@@ -225,6 +234,7 @@ export class IsolateSandbox {
 
   private exec(args: string[], stdin?: string | Buffer): Promise<ExecResult> {
     return new Promise((resolve, reject) => {
+      const startedAt = process.hrtime.bigint();
       const child = spawn(this.bin, args, { stdio: ["pipe", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
@@ -237,7 +247,14 @@ export class IsolateSandbox {
       child.on("error", (err) => {
         reject(new IsolateError(`failed to spawn ${this.bin}: ${err.message}`));
       });
-      child.on("close", (code) => resolve({ code, stdout, stderr }));
+      child.on("close", (code) =>
+        resolve({
+          code,
+          stdout,
+          stderr,
+          elapsed: Number(process.hrtime.bigint() - startedAt) / 1e9,
+        }),
+      );
     });
   }
 }

@@ -1,5 +1,17 @@
 import fs from "node:fs";
 
+// Capture trusted references before user code is loaded (user code runs during
+// `new Function(...)()` and could otherwise monkey-patch these globals).
+const hrtime = process.hrtime.bigint.bind(process.hrtime);
+const uptime = process.uptime.bind(process);
+const stringify = JSON.stringify;
+const writeSync = fs.writeSync;
+const writeFileSync = fs.writeFileSync;
+const toNumber = Number;
+
+// Reference point for the runner process start (includes Node boot).
+const processStart = hrtime() - BigInt(Math.max(0, Math.round(uptime() * 1e9)));
+
 const [, , codeFile, entryName = "solve"] = process.argv;
 if (!codeFile) {
   console.error("runner: usage: runner.js <code-file> [entry]");
@@ -18,8 +30,8 @@ if (typeof fn !== "function") {
   process.exit(1);
 }
 
-const t0 = process.hrtime.bigint();
+const preludeUs = toNumber((hrtime() - processStart) / 1000n);
+writeSync(1, `START ${preludeUs}\n`);
 const result = fn(...args);
-const elapsed = Number(process.hrtime.bigint() - t0) / 1e9;
 const output = result === undefined ? null : result;
-fs.writeSync(1, JSON.stringify({ result: output, time: elapsed }) + "\n");
+writeFileSync("/box/__judger_result__", stringify(output));

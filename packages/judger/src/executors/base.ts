@@ -3,9 +3,8 @@ import type { FunctionSignature, LanguageId } from "../types";
 
 /** When set, `source` is a function implementation that is loaded by a runner. */
 export interface WrapSpec {
+  /** Signature of the function to load; `signature.name` is the entry the runner calls. */
   signature: FunctionSignature;
-  /** Entry function name the runner calls (e.g. "solve" / "check"). */
-  entry: string;
 }
 
 export interface PreprocessLimits {
@@ -65,6 +64,8 @@ export interface ExecuteResult {
   stderr: string;
   meta: Record<string, string>;
   isolateStderr: string;
+  /** Wall-clock duration in seconds of the sandboxed run (spawn -> close). */
+  elapsed: number;
 }
 
 /**
@@ -102,6 +103,7 @@ export abstract class BaseExecutor {
       stderr: res.stderr,
       meta: res.meta,
       isolateStderr: res.isolateStderr,
+      elapsed: res.elapsed,
     };
   }
 

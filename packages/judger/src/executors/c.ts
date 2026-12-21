@@ -1,9 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { runnerBinary, runnerDir, runnerRoot, runnerVendorDir } from "../runner";
+import { runnerDir, runnerRoot } from "../runner";
 import { BaseExecutor, type PreprocessContext, type PreprocessResult } from "./base";
-import { buildCEntry } from "./glue";
 import { TOOLCHAIN_PATH } from "./runtime";
+
+/** The libffi runner lives in the rust runner directory (shared implementation). */
+function ffiRunner(): string {
+  return join(runnerRoot(), "rust", "ffi-runner");
+}
 
 export class CExecutor extends BaseExecutor {
   readonly language = "c" as const;
@@ -23,27 +27,17 @@ export class CExecutor extends BaseExecutor {
       return { ok: true, program: { argv: ["./main"], dirs: [], env: [] } };
     }
 
-    const binary = runnerBinary("c");
+    const binary = ffiRunner();
     if (!existsSync(binary)) {
       return {
         ok: false,
-        message: `C runner binary not found at ${binary}; run "pnpm judger:runners" first`,
+        message: `C libffi runner binary not found at ${binary}; run "pnpm judger:runners" first`,
       };
     }
 
-    let entrySource: string;
-    try {
-      entrySource = buildCEntry(ctx.wrap.signature, ctx.wrap.entry);
-    } catch (err) {
-      return { ok: false, message: (err as Error).message };
-    }
-
-    const root = runnerRoot();
-    const dir = runnerDir("c");
-    const vendor = runnerVendorDir();
-
-    // Entry + user code are compiled as one translation unit piped to gcc via stdin.
-    const source = `${entrySource}\n${ctx.source}\n`;
+    // User source is compiled as a single translation unit into a shared
+    // library. No generated entry, no glue, no JSON parsing in the .so: the
+    // runner parses JSON and calls the user's native function through libffi.
     const res = await this.runCommand(
       ctx,
       [
@@ -52,28 +46,29 @@ export class CExecutor extends BaseExecutor {
         "c",
         "-O2",
         "-std=c17",
+        "-pipe",
         "-shared",
         "-fPIC",
         "-include",
-        join(dir, "user_prelude.h"),
-        "-I",
-        dir,
-        "-I",
-        join(vendor, "cJSON"),
+        join(runnerDir("c"), "user_prelude.h"),
         "-o",
         "libuser.so",
         "-",
-        "-x",
-        "none",
-        join(vendor, "cJSON", "libcJSON.a"),
         "-lm",
       ],
-      ["/usr", root],
+      ["/usr", runnerRoot()],
       [TOOLCHAIN_PATH],
-      source,
+      ctx.source,
     );
     if (!res.ok) return res;
 
-    return { ok: true, program: { argv: [binary, "/box/libuser.so"], dirs: [root], env: [] } };
+    return {
+      ok: true,
+      program: {
+        argv: [binary, "/box/libuser.so", JSON.stringify(ctx.wrap.signature)],
+        dirs: [runnerRoot()],
+        env: [],
+      },
+    };
   }
 }
