@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { runnerDir, runnerRoot } from "../runner";
+import { ensureExecutable, runnerDir, runnerRoot } from "../runner";
 import { BaseExecutor, type PreprocessContext, type PreprocessResult } from "./base";
 import { TOOLCHAIN_PATH } from "./runtime";
 
 /** The libffi runner lives in the rust runner directory (shared implementation). */
 function ffiRunner(): string {
-  return join(runnerRoot(), "rust", "ffi-runner");
+  return ensureExecutable(join(runnerRoot(), "rust", "ffi-runner"));
 }
 
 export class CExecutor extends BaseExecutor {

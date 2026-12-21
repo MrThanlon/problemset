@@ -5,10 +5,16 @@
 ## 安装（在 WSL / Linux 中执行）
 
 ```bash
-pnpm judger:setup
-# = 1) bash packages/judger/scripts/setup-isolate.sh  （拉取/编译/安装 isolate + systemd 服务）
-#   2) bash packages/judger/scripts/build-runners.sh  （编译 C/C++ runner 与 cJSON 静态库）
+# 1. 安装本包（Node >= 22.18）
+pnpm add @mrthanlon/judger        # 或 npm i @mrthanlon/judger
+
+# 2. 安装 isolate 并编译 runner（首次使用，需 sudo）
+#    在 node_modules/@mrthanlon/judger 目录下执行：
+bash scripts/setup-isolate.sh    # 拉取/编译/安装 isolate + systemd 服务
+bash scripts/build-runners.sh    # 编译 C++/Rust runner 与 cJSON 静态库
 ```
+
+> 在 problemset 仓库内开发时，可在根目录用 `pnpm judger:setup` 一次完成上述两步。
 
 - `pnpm judger:runners` 可单独重新编译 runner
 - isolate 安装细节：拉取 `https://github.com/ioi/isolate` 到 `third_party/isolate` → 编译 → 复制 `isolate` / `isolate-check-environment` 到 `bin/` → `sudo make install`（setuid 二进制、配置、systemd 单元）→ 创建 `isolate` 用户与 subuid/subgid → 启动 `isolate.service`（cgroup keeper）→ 冒烟测试
@@ -17,7 +23,7 @@ pnpm judger:setup
 ## 使用
 
 ```ts
-import { judge, arrayOf, type Task } from "judger";
+import { judge, arrayOf, type Task } from "@mrthanlon/judger";
 
 const task: Task = {
   language: "cpp",

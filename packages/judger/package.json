@@ -1,9 +1,27 @@
 {
   "name": "@mrthanlon/judger",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "Sandboxed code judger powered by ioi/isolate (Linux amd64)",
+  "keywords": [
+    "judger",
+    "online-judge",
+    "oj",
+    "sandbox",
+    "isolate",
+    "code-runner"
+  ],
+  "homepage": "https://github.com/MrThanlon/problemset/tree/main/packages/judger#readme",
+  "bugs": {
+    "url": "https://github.com/MrThanlon/problemset/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrThanlon/problemset.git",
+    "directory": "packages/judger"
+  },
+  "author": "黄子懿 <i@anclx.cc>",
   "os": [
     "linux"
   ],
@@ -30,6 +48,9 @@
     "test": "vitest run",
     "setup:isolate": "bash scripts/setup-isolate.sh",
     "build:runners": "bash scripts/build-runners.sh"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
     "node": ">=22.18.0"

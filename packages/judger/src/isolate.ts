@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureExecutable } from "./runner";
 
 /** Host path of the isolate binary bundled in this package (`bin/isolate`). */
 export function bundledIsolatePath(): string {
@@ -29,7 +30,7 @@ function defaultIsolateBin(): string {
     } catch {
       isSetuid = false;
     }
-    if (isRoot || isSetuid) return bundled;
+    if (isRoot || isSetuid) return ensureExecutable(bundled);
   }
   return "isolate";
 }

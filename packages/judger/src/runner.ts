@@ -1,7 +1,22 @@
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LanguageId } from "./types";
+
+/**
+ * Make sure a shipped binary carries an executable bit. Tarballs packed on
+ * Windows lose file modes (everything becomes 0644), so fix it on first use.
+ * Best effort: if chmod fails, spawning will surface the real error.
+ */
+export function ensureExecutable(path: string): string {
+  try {
+    const mode = statSync(path).mode;
+    if ((mode & 0o111) === 0) chmodSync(path, mode | 0o755);
+  } catch {
+    // ignore
+  }
+  return path;
+}
 
 function findRunnerRoot(): string {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -42,5 +57,5 @@ export function runnerScript(language: "js" | "ts" | "python"): string {
 
 /** Compiled binary of a c/cpp/rust runner. */
 export function runnerBinary(language: "c" | "cpp" | "rust"): string {
-  return join(runnerDir(language), "runner");
+  return ensureExecutable(join(runnerDir(language), "runner"));
 }
