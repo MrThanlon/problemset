@@ -216,7 +216,7 @@ int main() { int a, b; cin >> a >> b; cout << "  " << a + b << "  \\n"; }`,
       },
     });
     expect(result.verdict).toBe("IE");
-    expect(result.message).toContain("boolean");
+    expect(result.testcases[0]?.message).toContain("boolean");
   });
 
   it("reports IE when the checker fails to compile", async () => {
