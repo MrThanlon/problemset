@@ -1,6 +1,7 @@
 # 爬取下来的题目数据
 codeforces/
 leetcode/
+.workbuddy
 
 # 依赖与构建产物
 node_modules/

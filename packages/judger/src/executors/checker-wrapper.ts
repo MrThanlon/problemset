@@ -106,6 +106,10 @@ static uint8_t *__judger_read(const char *path, size_t *len) {
     return NULL;
   }
   fclose(f);
+  // Allocate size + 1 and NUL-terminate so user code can use sscanf/strlen
+  // directly on the buffer; len still reports the exact raw byte count, and
+  // the payload itself may contain embedded NULs.
+  buf[(size_t)size] = '\\0';
   *len = (size_t)size;
   return buf;
 }

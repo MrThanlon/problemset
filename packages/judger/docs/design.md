@@ -92,6 +92,8 @@ judge(task)
 
 C 的一个逻辑 `bytes` 参数展开为「指针 + `size_t` 长度」两个形参（与常见 C 风格一致）；C/C++/Rust 的包装源码会在用户代码前放置 `check` 的函数声明/头文件，签名写错会在预处理阶段编译失败（判 IE，`checker error: ...`）。
 
+C 包装器读取文件时分配 `size + 1` 字节并在 `buf[size]` 写入 `'\0'`，同时 `size` 保持原始字节数（不把终止符计入长度，缓冲区内容可含内嵌 NUL）。这样用户可以直接 `sscanf((const char *)input, ...)`。
+
 ### 5.2 字节传递：原始文件，不用 JSON
 
 judge 在每个用例判分前把两个字节块写入 checker 沙箱的 `/box`：
@@ -116,7 +118,7 @@ checker 进程的 stdin 不使用（传空）。这三个常量定义在 `checke
 
 - **JS / TS**：在源码后追加一个 IIFE，用 `require("node:fs").readFileSync` 读两个文件 → `new Uint8Array(...)`，调用 `check`，检查 `typeof result === "boolean"`（否则 `process.exit(1)`），用 `writeFileSync(..., Buffer.from([result ? 1 : 0]))` 写结果。
 - **Python**：追加 `def __judger_main(): ...; __judger_main()`，用二进制模式 `open(..., "rb")` 读文件为 `bytes`，`type(result) is not bool` 时 `raise SystemExit(...)`，写单字节 `b"\x01"/b"\x00"`。
-- **C**：在用户源码前加常用头文件（`stddef/stdint/stdio/stdlib/string/stdbool/math/time`）与 `check` 原型；后加 `__judger_read`（`fopen/fseek/ftell/fread`，可含 NUL）与 `main`，`fputc(result ? 1 : 0, ...)` 写结果。
+- **C**：在用户源码前加常用头文件（`stddef/stdint/stdio/stdlib/string/stdbool/math/time`）与 `check` 原型；后加 `__judger_read`（`fopen/fseek/ftell/fread`，可含 NUL；分配 `size + 1` 并在 `buf[size]` 补 `'\0'`，方便 `sscanf`）与 `main`，`fputc(result ? 1 : 0, ...)` 写结果。
 - **C++**：在用户源码前加 `<bits/stdc++.h>`、`using namespace std;` 与 `check(const std::string&, const std::string&)` 原型；后加二进制 `std::ifstream`/`std::ofstream` 的读取与写结果 `main`，`std::string` 构造保留内嵌 NUL。
 - **Rust**：在用户源码后追加 `fn main()`，用 `std::fs::read` 得到 `Vec<u8>`，调用 `check(&input, &output)`，`std::fs::write(path, [result as u8])`。
 

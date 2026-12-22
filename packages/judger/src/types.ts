@@ -62,7 +62,7 @@ export interface Problem {
  * | js / ts  | `function check(input, output)` — both `Uint8Array` |
  * | python   | `def check(input, output)` — both `bytes` |
  * | rust     | `fn check(input: &[u8], output: &[u8]) -> bool` |
- * | c        | `bool check(const uint8_t *input, size_t inputSize, const uint8_t *output, size_t outputSize)` |
+ * | c        | `bool check(const uint8_t *input, size_t inputSize, const uint8_t *output, size_t outputSize)` — buffers are size + 1 bytes and NUL-terminated (raw bytes may still contain NUL) |
  * | cpp      | `bool check(const std::string &input, const std::string &output)` — may contain NUL |
  */
 export interface Checker {

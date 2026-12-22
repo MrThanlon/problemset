@@ -73,7 +73,7 @@ console.log(result.verdict, result.time, result.memory, result.testcases);
 | `ts` | `function check(input: Uint8Array, output: Uint8Array): boolean { ... }` |
 | `python` | `def check(input, output): ...`（两者均为 `bytes`） |
 | `rust` | `fn check(input: &[u8], output: &[u8]) -> bool { ... }` |
-| `c` | `bool check(const uint8_t *input, size_t inputSize, const uint8_t *output, size_t outputSize) { ... }` |
+| `c` | `bool check(const uint8_t *input, size_t inputSize, const uint8_t *output, size_t outputSize) { ... }`（两个缓冲区均为 `size + 1` 字节且以 `'\0'` 结尾，可直接 `sscanf`；内容可含 NUL） |
 | `cpp` | `bool check(const std::string &input, const std::string &output) { ... }`（`std::string` 可含 NUL） |
 
 示例（JS checker，允许输出前后有空白）：

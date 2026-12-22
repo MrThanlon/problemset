@@ -324,4 +324,35 @@ sys.stdout.buffer.write(b"A")
     });
     expect(result.verdict).toBe("WA");
   });
+
+  it("NUL-terminates C checker buffers and keeps size equal to the raw byte count", async () => {
+    const testcaseDir = await writeCases("c-checker-nul", {
+      "1.in": "6 7\n",
+    });
+    const result = await judge({
+      language: "python",
+      code: `print(13)
+`,
+      problem: {
+        testcaseDir,
+        timeLimit: 2,
+        memoryLimit: 128,
+        checker: {
+          language: "c",
+          code: `bool check(const uint8_t *input, size_t inputSize, const uint8_t *output, size_t outputSize) {
+  if (inputSize != 4 || outputSize != 3) return false;
+  if (input[inputSize] != '\\0' || output[outputSize] != '\\0') return false;
+  int a, b, c;
+  if (sscanf((const char *)input, "%d %d", &a, &b) != 2) return false;
+  if (sscanf((const char *)output, "%d", &c) != 1) return false;
+  return c == a + b;
+}`,
+        },
+      },
+    });
+    expect(
+      result.verdict,
+      result.message ?? result.testcases[0]?.message ?? "",
+    ).toBe("AC");
+  });
 });
