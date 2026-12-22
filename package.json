@@ -9,8 +9,7 @@
     "crawl": "tsx crawl-codeforces.ts",
     "crawl:leetcode": "tsx crawl-leetcode.ts",
     "typecheck": "tsc --noEmit",
-    "judger:setup": "pnpm --filter judger run setup:isolate && pnpm --filter judger run build:runners",
-    "judger:runners": "pnpm --filter judger run build:runners",
+    "judger:setup": "pnpm --filter judger run setup:isolate",
     "judger:build": "pnpm --filter judger run build",
     "judger:test": "pnpm --filter judger run test"
   },

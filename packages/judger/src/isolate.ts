@@ -1,10 +1,24 @@
 import { spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { chmodSync, existsSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureExecutable } from "./runner";
+
+/**
+ * Make sure a shipped binary carries an executable bit. Tarballs packed on
+ * Windows lose file modes (everything becomes 0644), so fix it on first use.
+ * Best effort: if chmod fails, spawning will surface the real error.
+ */
+function ensureExecutable(path: string): string {
+  try {
+    const mode = statSync(path).mode;
+    if ((mode & 0o111) === 0) chmodSync(path, mode | 0o755);
+  } catch {
+    // ignore
+  }
+  return path;
+}
 
 /** Host path of the isolate binary bundled in this package (`bin/isolate`). */
 export function bundledIsolatePath(): string {
@@ -70,18 +84,15 @@ export interface RunResult {
   exitCode: number | null;
   /** Exit code of the isolate process itself. */
   isolateExitCode: number | null;
+  /** Program stdout decoded as UTF-8 (lossy for non-UTF-8 bytes). */
   stdout: string;
+  /** Raw program stdout bytes (binary-safe, used by custom checkers). */
+  stdoutBytes: Buffer;
   stderr: string;
   /** Parsed isolate meta file. */
   meta: Record<string, string>;
   /** Diagnostics emitted by isolate itself. */
   isolateStderr: string;
-  /**
-   * Wall-clock duration in seconds of the sandboxed run, measured on the host
-   * around the isolate child process (spawn -> close). Used with the runner's
-   * reported `START` prelude to compute function call time.
-   */
-  elapsed: number;
 }
 
 export class IsolateError extends Error {
@@ -99,8 +110,6 @@ interface ExecResult {
   code: number | null;
   stdout: string;
   stderr: string;
-  /** Wall-clock duration in seconds of the child process (spawn -> close). */
-  elapsed: number;
 }
 
 const STDOUT_FILE = "__judger_stdout__";
@@ -206,7 +215,8 @@ export class IsolateSandbox {
       const res = await this.exec(args, options.stdin);
 
       const meta = await readMeta(metaPath);
-      const stdout = await readIfExists(join(boxDir, STDOUT_FILE));
+      const stdoutBytes = await readBytesIfExists(join(boxDir, STDOUT_FILE));
+      const stdout = stdoutBytes.toString("utf8");
       const stderr = await readIfExists(join(boxDir, STDERR_FILE));
 
       // isolate returns non-zero only when the sandbox itself failed to run;
@@ -219,10 +229,10 @@ export class IsolateSandbox {
         exitCode: meta.exitcode !== undefined ? Number(meta.exitcode) : null,
         isolateExitCode: res.code,
         stdout,
+        stdoutBytes,
         stderr,
         meta,
         isolateStderr: res.stderr,
-        elapsed: res.elapsed,
       };
     } finally {
       await rm(tmp, { recursive: true, force: true }).catch(() => undefined);
@@ -235,7 +245,6 @@ export class IsolateSandbox {
 
   private exec(args: string[], stdin?: string | Buffer): Promise<ExecResult> {
     return new Promise((resolve, reject) => {
-      const startedAt = process.hrtime.bigint();
       const child = spawn(this.bin, args, { stdio: ["pipe", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
@@ -248,14 +257,7 @@ export class IsolateSandbox {
       child.on("error", (err) => {
         reject(new IsolateError(`failed to spawn ${this.bin}: ${err.message}`));
       });
-      child.on("close", (code) =>
-        resolve({
-          code,
-          stdout,
-          stderr,
-          elapsed: Number(process.hrtime.bigint() - startedAt) / 1e9,
-        }),
-      );
+      child.on("close", (code) => resolve({ code, stdout, stderr }));
     });
   }
 }
@@ -265,6 +267,14 @@ async function readIfExists(path: string): Promise<string> {
     return await readFile(path, "utf8");
   } catch {
     return "";
+  }
+}
+
+async function readBytesIfExists(path: string): Promise<Buffer> {
+  try {
+    return await readFile(path);
+  } catch {
+    return Buffer.alloc(0);
   }
 }
 

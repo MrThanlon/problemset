@@ -46,8 +46,7 @@
     "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "setup:isolate": "bash scripts/setup-isolate.sh",
-    "build:runners": "bash scripts/build-runners.sh"
+    "setup:isolate": "bash scripts/setup-isolate.sh"
   },
   "publishConfig": {
     "access": "public"

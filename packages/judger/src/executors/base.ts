@@ -1,11 +1,5 @@
 import type { IsolateSandbox } from "../isolate";
-import type { FunctionSignature, LanguageId } from "../types";
-
-/** When set, `source` is a function implementation that is loaded by a runner. */
-export interface WrapSpec {
-  /** Signature of the function to load; `signature.name` is the entry the runner calls. */
-  signature: FunctionSignature;
-}
+import type { LanguageId } from "../types";
 
 export interface PreprocessLimits {
   /** CPU seconds. */
@@ -21,8 +15,8 @@ export interface PreprocessContext {
   sandbox: IsolateSandbox;
   boxDir: string;
   source: string;
-  /** Present for function problems and custom checkers. */
-  wrap?: WrapSpec;
+  /** When true, `source` is a custom checker function and is wrapped into a standalone program. */
+  checker?: boolean;
   limits: PreprocessLimits;
 }
 
@@ -60,32 +54,35 @@ export interface ExecuteContext {
 export interface ExecuteResult {
   exitCode: number | null;
   isolateExitCode: number | null;
+  /** Program stdout decoded as UTF-8 (lossy for non-UTF-8 bytes). */
   stdout: string;
+  /** Raw program stdout bytes (binary-safe, used by custom checkers). */
+  stdoutBytes: Buffer;
   stderr: string;
   meta: Record<string, string>;
   isolateStderr: string;
-  /** Wall-clock duration in seconds of the sandboxed run (spawn -> close). */
-  elapsed: number;
 }
 
 /**
  * Language executor abstraction: two phases, both executed inside the isolate
  * sandbox.
  *
- * 1. preprocess — write the source (and generated entry / runner glue) into
- *    the box and run compile / syntax-check commands inside the sandbox.
- * 2. execute    — run the prepared program (or runner + user library) inside
- *    the sandbox with stdin and resource limits.
+ * 1. preprocess — write the source into the box and run compile / syntax-check
+ *    commands inside the sandbox. For custom checkers the source is wrapped
+ *    with a generated main first.
+ * 2. execute    — run the prepared program inside the sandbox with stdin and
+ *    resource limits.
  */
 export abstract class BaseExecutor {
   abstract readonly language: LanguageId;
 
-  /** Whether a function-mode / checker runner is implemented for this language. */
-  readonly supportsRunner: boolean = false;
-
   abstract preprocess(ctx: PreprocessContext): Promise<PreprocessResult>;
 
-  async execute(ctx: ExecuteContext, stdin: string, limits: ExecuteLimits): Promise<ExecuteResult> {
+  async execute(
+    ctx: ExecuteContext,
+    stdin: string | Buffer,
+    limits: ExecuteLimits,
+  ): Promise<ExecuteResult> {
     const res = await ctx.sandbox.run({
       argv: ctx.program.argv,
       stdin,
@@ -100,10 +97,10 @@ export abstract class BaseExecutor {
       exitCode: res.exitCode,
       isolateExitCode: res.isolateExitCode,
       stdout: res.stdout,
+      stdoutBytes: res.stdoutBytes,
       stderr: res.stderr,
       meta: res.meta,
       isolateStderr: res.isolateStderr,
-      elapsed: res.elapsed,
     };
   }
 
@@ -127,7 +124,9 @@ export abstract class BaseExecutor {
     });
     const ok = res.exitCode === 0 && !res.meta.status;
     if (ok) return { ok: true };
-    const details = [res.stderr.trim(), res.isolateStderr.trim()].filter(Boolean).join("\n");
+    const details = [res.stderr.trim(), res.isolateStderr.trim()]
+      .filter(Boolean)
+      .join("\n");
     return { ok: false, message: details || "preprocessing failed" };
   }
 }
