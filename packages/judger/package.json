@@ -1,6 +1,6 @@
 {
   "name": "@mrthanlon/judger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "type": "module",
   "description": "Sandboxed code judger powered by ioi/isolate (Linux amd64)",
