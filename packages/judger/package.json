@@ -1,9 +1,9 @@
 {
   "name": "@mrthanlon/judger",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "type": "module",
-  "description": "Sandboxed code judger powered by ioi/isolate (Linux amd64)",
+  "description": "Sandboxed code judger powered by ioi/isolate (Linux)",
   "keywords": [
     "judger",
     "online-judge",
@@ -25,9 +25,6 @@
   "os": [
     "linux"
   ],
-  "cpu": [
-    "x64"
-  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -38,7 +35,6 @@
   },
   "files": [
     "dist",
-    "bin",
     "scripts",
     "README.md"
   ],

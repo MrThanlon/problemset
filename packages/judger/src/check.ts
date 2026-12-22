@@ -32,13 +32,13 @@ export interface CheckOptions extends IsolateOptions {
 }
 
 /**
- * Programmatic health check: verifies the host is linux amd64, the isolate
+ * Programmatic health check: verifies the host is Linux, the isolate
  * binary is runnable, and a sandbox can run `/bin/echo isolate-ok`.
  * Never throws; inspect `ok` and `errors` instead.
  */
 export async function checkIsolate(options: CheckOptions = {}): Promise<CheckResult> {
   const errors: string[] = [];
-  const platformSupported = process.platform === "linux" && process.arch === "x64";
+  const platformSupported = process.platform === "linux";
   const result: CheckResult = {
     ok: false,
     platform: {
@@ -51,7 +51,7 @@ export async function checkIsolate(options: CheckOptions = {}): Promise<CheckRes
   };
 
   if (!platformSupported) {
-    errors.push(`isolate requires linux amd64 (current: ${process.platform} ${process.arch})`);
+    errors.push(`isolate requires Linux (current: ${process.platform} ${process.arch})`);
     return result;
   }
 

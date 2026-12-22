@@ -51,6 +51,11 @@ export interface JudgeOptions {
   boxId?: number;
   /** Sandbox box id used for the custom checker (default: boxId + 1). */
   checkerBoxId?: number;
+  /**
+   * Path to (or name of) the isolate binary. Defaults to the
+   * `JUDGER_ISOLATE_BIN` environment variable, then `isolate` from PATH.
+   */
+  isolateBin?: string;
   /** Stop at the first non-AC testcase (default: false: run all testcases). */
   stopOnFirstFailure?: boolean;
 }
@@ -244,7 +249,7 @@ export async function judge(
 
   const boxId = options.boxId ?? 0;
   const executor = getExecutor(task.language);
-  const sandbox = new IsolateSandbox({ boxId, cgroups: true });
+  const sandbox = new IsolateSandbox({ boxId, cgroups: true, bin: options.isolateBin });
   let checkerSandbox: IsolateSandbox | null = null;
   let checkerExecutor: BaseExecutor | null = null;
   let checkerProgram: PreparedProgram | null = null;
@@ -276,6 +281,7 @@ export async function judge(
       checkerSandbox = new IsolateSandbox({
         boxId: options.checkerBoxId ?? boxId + 1,
         cgroups: true,
+        bin: options.isolateBin,
       });
       await checkerSandbox.init();
       const checkerPrepared = await checkerExecutor.preprocess({

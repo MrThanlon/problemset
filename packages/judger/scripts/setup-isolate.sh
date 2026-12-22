@@ -57,17 +57,11 @@ make -C "$SRC_DIR" -j"$(nproc)" \
   isolate isolate-check-environment isolate-cg-keeper \
   default.cf systemd/isolate.service
 
-# 5. Bundle built binaries into the package (shipped via package.json "files": ["bin"])
-log "copying isolate binaries into $PKG_DIR/bin"
-mkdir -p "$PKG_DIR/bin"
-install -m 755 "$SRC_DIR/isolate" "$PKG_DIR/bin/isolate"
-install -m 755 "$SRC_DIR/isolate-check-environment" "$PKG_DIR/bin/isolate-check-environment"
-
-# 6. Install setuid binary, config and systemd units
+# 5. Install setuid binary, config and systemd units
 log "installing isolate into $PREFIX (sudo)"
 sudo make -C "$SRC_DIR" install
 
-# 7. Sandbox user + subuid/subgid block referenced by default.cf (subid_user = isolate)
+# 6. Sandbox user + subuid/subgid block referenced by default.cf (subid_user = isolate)
 if ! id isolate >/dev/null 2>&1; then
   log "creating system user 'isolate'"
   sudo useradd --system --no-create-home --shell /usr/sbin/nologin isolate
@@ -75,7 +69,7 @@ fi
 grep -q '^isolate:' /etc/subuid || sudo usermod --add-subuids 60000-60999 isolate
 grep -q '^isolate:' /etc/subgid || sudo usermod --add-subgids 60000-60999 isolate
 
-# 8. Start the cgroup keeper service (required for --cg)
+# 7. Start the cgroup keeper service (required for --cg)
 if [ -d /run/systemd/system ]; then
   log "enabling isolate.service (systemd cgroup keeper)"
   sudo systemctl daemon-reload
@@ -84,7 +78,7 @@ else
   log "WARNING: systemd not detected; isolate.service was not started (--cg may not work)"
 fi
 
-# 9. Smoke test: init a sandbox, run echo inside it, clean up
+# 8. Smoke test: init a sandbox, run echo inside it, clean up
 log "running smoke test"
 isolate --version
 isolate --init --cg --box-id=0 >/dev/null

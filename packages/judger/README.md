@@ -1,6 +1,6 @@
 # judger
 
-基于 [ioi/isolate](https://github.com/ioi/isolate) 的沙箱代码判题器，提供**编程接口（npm 包 / 库）**（仅支持 **linux amd64**，Windows 下请在 WSL 中运行）。
+基于 [ioi/isolate](https://github.com/ioi/isolate) 的沙箱代码判题器，提供**编程接口（npm 包 / 库）**（仅支持 **Linux**，Windows 下请在 WSL 中运行）。
 
 当前只支持经典的 **stdio 题**（完整程序，标准输入输出），同时支持自定义 checker。
 
@@ -9,17 +9,27 @@
 ```bash
 # 1. 安装本包（Node >= 22.18）
 pnpm add @mrthanlon/judger        # 或 npm i @mrthanlon/judger
+```
 
-# 2. 安装 isolate（首次使用，需 sudo）
-#    在 node_modules/@mrthanlon/judger 目录下执行：
-bash scripts/setup-isolate.sh    # 拉取/编译/安装 isolate + systemd 服务
+本包**不包含 isolate 二进制**，使用前需要手动安装 [ioi/isolate](https://github.com/ioi/isolate)（需要 Linux 环境与 setuid root 权限；官方安装包以 amd64 为主，arm64 为实验性支持）：
+
+```bash
+# 方式一：在 node_modules/@mrthanlon/judger 目录下用随包脚本从源码编译安装（需要 gcc / make / sudo）
+bash scripts/setup-isolate.sh
+
+# 方式二：自行通过发行版包管理器安装 isolate，并保证 isolate 在 PATH 中
 ```
 
 > 在 problemset 仓库内开发时，可在根目录用 `pnpm judger:setup` 完成 isolate 安装。
 > 不需要预编译任何 runner 二进制——包括自定义 checker 在内，所有语言的程序都在沙箱内按需编译/解释执行。
 
-- isolate 安装细节：拉取 `https://github.com/ioi/isolate` 到 `third_party/isolate` → 编译 → 复制 `isolate` / `isolate-check-environment` 到 `bin/` → `sudo make install`（setuid 二进制、配置、systemd 单元）→ 创建 `isolate` 用户与 subuid/subgid → 启动 `isolate.service`（cgroup keeper）→ 冒烟测试
-- 包内声明 `"os": ["linux"]`、`"cpu": ["x64"]`
+- 脚本安装细节：拉取 `https://github.com/ioi/isolate` 到 `third_party/isolate` → 编译 → `sudo make install`（setuid 二进制、配置、systemd 单元）→ 创建 `isolate` 用户与 subuid/subgid → 启动 `isolate.service`（cgroup keeper）→ 冒烟测试
+- 包内声明 `"os": ["linux"]`，不限 CPU 架构
+- isolate 路径解析顺序：`judge()` 的 `isolateBin` 选项 → 环境变量 `JUDGER_ISOLATE_BIN` → `PATH` 中的 `isolate`。isolate 装在非标准路径时：
+
+```ts
+const result = await judge(task, { isolateBin: "/opt/isolate/bin/isolate" });
+```
 
 ## 使用
 

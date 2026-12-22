@@ -1,51 +1,18 @@
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-/**
- * Make sure a shipped binary carries an executable bit. Tarballs packed on
- * Windows lose file modes (everything becomes 0644), so fix it on first use.
- * Best effort: if chmod fails, spawning will surface the real error.
- */
-function ensureExecutable(path: string): string {
-  try {
-    const mode = statSync(path).mode;
-    if ((mode & 0o111) === 0) chmodSync(path, mode | 0o755);
-  } catch {
-    // ignore
-  }
-  return path;
-}
-
-/** Host path of the isolate binary bundled in this package (`bin/isolate`). */
-export function bundledIsolatePath(): string {
-  return fileURLToPath(new URL("../bin/isolate", import.meta.url));
-}
 
 /**
  * Resolve which isolate binary to use:
  *   1. explicit `options.bin`
  *   2. `JUDGER_ISOLATE_BIN` environment variable
- *   3. bundled `bin/isolate`, when we run as root or the binary is setuid
- *   4. `isolate` from PATH (the setuid copy installed by setup-isolate.sh)
+ *   3. `isolate` from PATH (typically the setuid copy installed by
+ *      `scripts/setup-isolate.sh` or the system package manager)
  */
 function defaultIsolateBin(): string {
   const override = process.env.JUDGER_ISOLATE_BIN;
   if (override) return override;
-  const bundled = bundledIsolatePath();
-  if (existsSync(bundled)) {
-    const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
-    let isSetuid = false;
-    try {
-      isSetuid = (statSync(bundled).mode & 0o4000) !== 0;
-    } catch {
-      isSetuid = false;
-    }
-    if (isRoot || isSetuid) return ensureExecutable(bundled);
-  }
   return "isolate";
 }
 
@@ -115,7 +82,7 @@ interface ExecResult {
 const STDOUT_FILE = "__judger_stdout__";
 const STDERR_FILE = "__judger_stderr__";
 
-/** Thin wrapper around the ioi/isolate CLI (Linux amd64, setuid root). */
+/** Thin wrapper around the ioi/isolate CLI (Linux, setuid root). */
 export class IsolateSandbox {
   readonly bin: string;
   readonly boxId: number;
