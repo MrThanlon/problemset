@@ -55,5 +55,8 @@
     "tsdown": "^0.23.10",
     "typescript": "^5.7.0",
     "vitest": "^3.2.4"
+  },
+  "bin": {
+    "judger": "./dist/cli.js"
   }
 }

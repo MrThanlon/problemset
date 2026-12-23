@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@mrthanlon/judger':
+        specifier: workspace:^
+        version: link:packages/judger
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.8

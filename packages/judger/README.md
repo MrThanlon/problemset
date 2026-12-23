@@ -1,6 +1,6 @@
 # judger
 
-基于 [ioi/isolate](https://github.com/ioi/isolate) 的沙箱代码判题器，提供**编程接口（npm 包 / 库）**（仅支持 **Linux**，Windows 下请在 WSL 中运行）。
+基于 [ioi/isolate](https://github.com/ioi/isolate) 的沙箱代码判题器，提供**编程接口（npm 包 / 库）和命令行工具 `judger`**（仅支持 **Linux**，Windows 下请在 WSL 中运行）。
 
 当前只支持经典的 **stdio 题**（完整程序，标准输入输出），同时支持自定义 checker。
 
@@ -51,6 +51,21 @@ int main() { int a, b; cin >> a >> b; cout << a + b << "\\n"; }`,
 const result = await judge(task);
 console.log(result.verdict, result.time, result.memory, result.testcases);
 ```
+
+## 命令行（CLI）
+
+安装后可直接使用 `judger` 命令（在仓库内开发时用 `node packages/judger/dist/cli.js`）：
+
+```bash
+judger check                         # 检查 isolate 环境
+judger judge sol.cpp                 # 默认语言按扩展名推断，默认用例目录为源文件同级的 testcases/
+judger judge sol.cpp --tests testcases --time 1 --memory 256
+judger judge sol.cpp --checker checker.cpp     # 自定义 checker（语言按扩展名推断）
+judger judge sol.cpp --json --verbose          # JSON / 逐测试点输出
+```
+
+`judge` 选项：`-l/--lang`、`-t/--tests`、`--time`（秒）、`--memory`（MB）、`--checker`、`--checker-lang`、`--isolate-bin`、`--stop-on-first-failure`、`--json`、`--verbose`。
+全部通过退出码为 0，存在非 AC 测试点为 1，参数/运行错误为 2。
 
 ### 类型（`src/types.ts`）
 
@@ -134,6 +149,7 @@ pnpm judger:test
 
 ## 目录
 
+- `src/cli.ts` — 命令行入口（`judger judge/check/--version/--help`）
 - `src/types.ts` — Task / Problem / Checker
 - `src/testcases.ts` — 用例目录加载（`.in` 原始字节）
 - `src/checker.ts` — 固定输出比较（token）
